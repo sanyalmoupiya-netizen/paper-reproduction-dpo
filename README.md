@@ -1,33 +1,49 @@
 # Direct Preference Optimization (DPO)
 
-A small, transparent implementation of the DPO objective and a planned pretrained-language-model experiment.
+A reference implementation of the DPO objective and masked autoregressive sequence log-probabilities.
 
 **Paper:** Rafailov et al., *Direct Preference Optimization: Your Language Model is Secretly a Reward Model*, NeurIPS 2023.  
-**Paper:** https://arxiv.org/abs/2305.18290
+https://arxiv.org/abs/2305.18290
 
 ## Research question
-Can a language model be aligned to pairwise preferences by directly optimizing a policy relative to a reference model, without separately fitting a reward model and running PPO?
+Can a language model be aligned to pairwise human preferences by optimizing a policy relative to a frozen reference policy, without separately training a reward model and running PPO?
+
+## Mathematics
+DPO starts from the KL-regularized reward objective. Its optimal policy satisfies:
+`\pi^*(y|x) \propto \pi_{ref}(y|x)\exp(r(x,y)/\beta)`.
+Rearranging expresses reward through the policy/reference log-ratio. Substituting this into the Bradley-Terry preference model yields:
+`-log sigmoid( beta * (logpi_chosen-logref_chosen-logpi_rejected+logref_rejected) )`.
+
+The implementation accepts summed completion log-probabilities, not raw logits. `sequence_logps` performs next-token shifting and masks ignored labels and prompt/padding positions.
 
 ## Repository status
-- [x] DPO objective implementation
-- [ ] Unit tests against a hand-computed example
-- [ ] SFT baseline and preference dataset preparation
-- [ ] Small-model DPO training and evaluation
-- [ ] Preference win-rate and qualitative analysis
+- [x] Numerically stable DPO loss
+- [x] Sequence log-probability helper with completion masking
+- [x] Tests for reward ordering, reference equality, gradients and masking
+- [ ] Pretrained SFT + DPO training pipeline
+- [ ] Held-out preference evaluation and beta ablations
+- [ ] Reproduction report
 
-## Setup
+## Setup and tests
 ```bash
 python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
+python -m pytest -q
 ```
 
-## Objective
-For each prompt, the dataset provides a preferred (chosen) and dispreferred (rejected) completion. The implementation consumes sequence log-probabilities from the policy and reference models and computes the logistic DPO loss.
+## Reproduce the objective tests
+`tests/test_dpo.py` verifies that when the policy improves the chosen response relative to the rejected response, the chosen implicit reward is higher; when policy equals reference, the loss is log(2); gradients flow through policy log-probabilities; and prompt/padding tokens are excluded from sequence log-probabilities.
 
-## Reproduction protocol
-Use a fixed pretrained checkpoint and preference dataset. First produce an SFT checkpoint, then train DPO against a frozen copy of the reference policy. Keep prompts, decoding settings and evaluation set fixed. Compare SFT and DPO using held-out preference win rate, reward margin and human-readable samples.
+## Next experimental protocol
+1. Load one pretrained causal language model and create an SFT checkpoint.
+2. Freeze a copy of the SFT checkpoint as the reference policy.
+3. Prepare chosen/rejected prompt-completion pairs, ensuring only completion tokens contribute to log-probabilities.
+4. Train the policy with DPO at fixed beta values (for example 0.05, 0.1 and 0.2).
+5. Evaluate held-out preference accuracy, implicit reward margin, KL divergence and qualitative generations against the SFT baseline.
 
-The included module implements the mathematical loss only; it does not yet constitute a complete model-training reproduction.
+The full model-training experiment is not implemented yet. Do not describe this repository as a completed reproduction or report unmeasured results.
 
 ## Citation
 Rafailov et al. (2023), NeurIPS. https://arxiv.org/abs/2305.18290
