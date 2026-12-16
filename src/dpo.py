@@ -1,12 +1,43 @@
-"""Direct Preference Optimization loss.
+"""Direct Preference Optimization objective and sequence log-probabilities.
 
-Inputs are per-example sequence log-probabilities (not token logits).
-The reference policy is frozen and evaluated without gradients by the caller.
+The loss consumes one summed completion log-probability per example.
+Prompt and padding tokens must be excluded when constructing those values.
 """
 from __future__ import annotations
 
 import torch
 import torch.nn.functional as F
+
+
+def sequence_logps(logits: torch.Tensor, labels: torch.Tensor,
+                   completion_mask: torch.Tensor | None = None) -> torch.Tensor:
+    """Compute summed autoregressive token log-probabilities per sequence.
+
+    logits: [B, L, vocabulary]
+    labels: [B, L], with -100 ignored
+    completion_mask: optional [B, L] boolean/0-1 mask; 1 means score token.
+    """
+    if logits.ndim != 3 or labels.ndim != 2:
+        raise ValueError("logits must be [B,L,V] and labels must be [B,L]")
+    if logits.shape[:2] != labels.shape:
+        raise ValueError("logits and labels batch/sequence dimensions must match")
+    if logits.shape[1] < 2:
+        raise ValueError("sequence length must be at least 2")
+    if completion_mask is not None and completion_mask.shape != labels.shape:
+        raise ValueError("completion_mask must have the same shape as labels")
+
+    shifted_logits = logits[:, :-1, :].float()
+    shifted_labels = labels[:, 1:]
+    valid = shifted_labels.ne(-100)
+
+    if completion_mask is not None:
+        valid = valid & completion_mask[:, 1:].bool()
+
+    safe_labels = shifted_labels.masked_fill(~valid, 0)
+    token_logps = F.log_softmax(shifted_logits, dim=-1).gather(
+        dim=-1, index=safe_labels.unsqueeze(-1)
+    ).squeeze(-1)
+    return (token_logps * valid).sum(dim=-1)
 
 
 def dpo_loss(policy_chosen_logps: torch.Tensor,
