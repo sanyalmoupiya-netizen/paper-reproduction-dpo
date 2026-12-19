@@ -62,7 +62,7 @@ The notebook reports held-out preference accuracy and mean chosen-minus-rejected
 ### Reproducibility notes
 
 - Random seed: 42 (Python, NumPy, and PyTorch).
-- The reference model is a frozen copy of the initial policy checkpoint.
+- The reference model is a frozen copy of the initial policy checkpoint. The policy is adapted using LoRA (rank 8) to reduce trainable parameters and improve memory/numerical stability on Colab GPUs.
 - Prompt and padding tokens are excluded from completion log-probability calculations.
 - Record the Colab GPU type and package versions alongside your results when publishing them.
 - The notebook has been committed, but its training run must be executed in Colab before numerical results can be reported.
