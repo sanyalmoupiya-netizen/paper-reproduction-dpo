@@ -1,68 +1,143 @@
 # Direct Preference Optimization (DPO)
 
-A reference implementation of the DPO objective and masked autoregressive sequence log-probabilities.
+A small-scale implementation and experiment for **Direct Preference Optimization**, including the core mathematical objective, unit tests, and a Google Colab training notebook.
 
-**Paper:** Rafailov et al., *Direct Preference Optimization: Your Language Model is Secretly a Reward Model*, NeurIPS 2023.  
-https://arxiv.org/abs/2305.18290
+> **Scope:** This is an educational, small-scale reproduction of the DPO training procedure. It is not a full reproduction of the original paper's large-scale experiments.
 
-## Research question
-Can a language model be aligned to pairwise human preferences by optimizing a policy relative to a frozen reference policy, without separately training a reward model and running PPO?
+## Paper
 
-## Mathematics
-DPO starts from the KL-regularized reward objective. Its optimal policy satisfies:
-`\pi^*(y|x) \propto \pi_{ref}(y|x)\exp(r(x,y)/\beta)`.
-Rearranging expresses reward through the policy/reference log-ratio. Substituting this into the Bradley-Terry preference model yields:
-`-log sigmoid( beta * (logpi_chosen-logref_chosen-logpi_rejected+logref_rejected) )`.
+Rafailov et al., **[Direct Preference Optimization: Your Language Model is Secretly a Reward Model](https://arxiv.org/abs/2305.18290)**, NeurIPS 2023.
 
-The implementation accepts summed completion log-probabilities, not raw logits. `sequence_logps` performs next-token shifting and masks ignored labels and prompt/padding positions.
+## What this repository demonstrates
 
-## Repository status
-- [x] Numerically stable DPO loss
-- [x] Sequence log-probability helper with completion masking
-- [x] Tests for reward ordering, reference equality, gradients and masking
-- [ ] Pretrained SFT + DPO training pipeline
-- [ ] Held-out preference evaluation and beta ablations
-- [ ] Reproduction report
+DPO aligns a language model using pairwise preference data (chosen vs. rejected completions) without separately fitting a reward model and running a PPO-based RLHF loop. It optimizes the policy relative to a frozen reference model.
 
-## Setup and tests
+This repository contains:
+
+- A PyTorch implementation of completion-level autoregressive log-probabilities.
+- The DPO loss and detached implicit-reward calculations.
+- Unit tests for the objective and masking behavior.
+- A Colab notebook that fine-tunes a small pretrained model with LoRA.
+- A recorded small-scale experiment with held-out preference metrics.
+
+## Repository layout
+
+```text
+.
+├── notebooks/
+│   └── dpo_colab.ipynb       # End-to-end Colab experiment
+├── src/
+│   └── dpo.py                # Sequence log-probabilities and DPO objective
+├── tests/
+│   └── test_dpo.py           # Unit tests
+├── results.json              # Recorded experiment configuration and metrics
+├── requirements.txt
+└── README.md
+```
+
+## Mathematical formulation
+
+For a prompt (x), let (y_w) be the preferred completion and (y_l) the rejected completion. DPO uses a trainable policy (pi_\theta) and a frozen reference policy (pi_{\mathrm{ref}}).
+
+Define the policy/reference log-ratio difference:
+
+```math
+z = \beta \left[
+\log \frac{\pi_\theta(y_w\mid x)}{\pi_{\mathrm{ref}}(y_w\mid x)}
+-
+\log \frac{\pi_\theta(y_l\mid x)}{\pi_{\mathrm{ref}}(y_l\mid x)}
+\right].
+```
+
+The per-pair DPO objective is:
+
+```math
+\mathcal{L}_{\mathrm{DPO}} = -\log \sigma(z).
+```
+
+Here, \(\beta\) controls the strength of the reference-policy constraint. The implementation works with **summed completion-token log-probabilities**. Causal next-token shifting is applied, and prompt/padding positions are excluded from the score.
+
+## Run the unit tests
+
+Python 3.10+ is recommended.
+
 ```bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
+
+# Windows
+.venv\\Scripts\\activate
+
+# Linux/macOS
+source .venv/bin/activate
+
 pip install -r requirements.txt
 python -m pytest -q
 ```
 
-## Reproduce the objective tests
-`tests/test_dpo.py` verifies that when the policy improves the chosen response relative to the rejected response, the chosen implicit reward is higher; when policy equals reference, the loss is log(2); gradients flow through policy log-probabilities; and prompt/padding tokens are excluded from sequence log-probabilities.
+## Run the Colab experiment
 
-## Next experimental protocol
-1. Load one pretrained causal language model and create an SFT checkpoint.
-2. Freeze a copy of the SFT checkpoint as the reference policy.
-3. Prepare chosen/rejected prompt-completion pairs, ensuring only completion tokens contribute to log-probabilities.
-4. Train the policy with DPO at fixed beta values (for example 0.05, 0.1 and 0.2).
-5. Evaluate held-out preference accuracy, implicit reward margin, KL divergence and qualitative generations against the SFT baseline.
+Open **[notebooks/dpo_colab.ipynb in Google Colab](https://colab.research.google.com/github/sanyalmoupiya-netizen/paper-reproduction-dpo/blob/main/notebooks/dpo_colab.ipynb)**.
 
-The full model-training experiment is not implemented yet. Do not describe this repository as a completed reproduction or report unmeasured results.
+1. Select a GPU runtime (the recorded run used a Tesla T4).
+2. Execute the notebook cells in order.
+3. The baseline loads `Qwen/Qwen2.5-0.5B-Instruct`.
+4. It uses 400 training preference pairs and 80 held-out evaluation pairs from `HuggingFaceH4/ultrafeedback_binarized`.
+5. The policy is adapted using LoRA (rank 8); a frozen copy of the initial checkpoint supplies reference log-probabilities.
+6. The baseline uses one epoch, \(\beta=0.1\), and random seed 42.
 
-## Citation
-Rafailov et al. (2023), NeurIPS. https://arxiv.org/abs/2305.18290
+The notebook saves the LoRA adapter and exports `results.json`. Model weights are intentionally not stored in this Git repository.
 
-## Run the end-to-end experiment (Google Colab)
+## Experiment results
 
-The repository includes an executable notebook: **[`notebooks/dpo_colab.ipynb`](notebooks/dpo_colab.ipynb)**.
+<small>Recorded Colab run · Tesla T4 · seed 42 · 400 train pairs · 80 evaluation pairs</small>
 
-1. Open the notebook in GitHub and choose **Open in Colab** (or upload the notebook to Colab).
-2. In Colab, select **Runtime → Change runtime type → GPU**.
-3. Run the cells from top to bottom. The baseline uses Qwen2.5-0.5B-Instruct, a 400-pair training subset and an 80-pair held-out subset of UltraFeedback, one epoch, and \u03b2 = 0.1.
-4. Save the generated `results.json` in the repository. Do not commit model weight files; they are large. Upload weights to a model hub if you want to publish the checkpoint.
+| Metric | Before DPO | After DPO |
+|---|---:|---:|
+| Preference accuracy | 42.50% | **43.75%** |
+| Mean chosen − rejected log-probability | -15.6426 | **-15.3693** |
 
-The notebook reports held-out preference accuracy and mean chosen-minus-rejected log-probability margin before and after DPO. These are small-scale educational experiment results, not results from the original paper's full-scale training setup.
+Additional training details:
 
-### Reproducibility notes
+| Setting | Value |
+|---|---:|
+| Base model | Qwen2.5-0.5B-Instruct |
+| Dataset | UltraFeedback binarized |
+| Epochs | 1 |
+| Beta | 0.1 |
+| Mean training loss | 0.6861 |
+| LoRA rank | 8 |
+| Random seed | 42 |
 
-- Random seed: 42 (Python, NumPy, and PyTorch).
-- The reference model is a frozen copy of the initial policy checkpoint. The policy is adapted using LoRA (rank 8) to reduce trainable parameters and improve memory/numerical stability on Colab GPUs.
-- Prompt and padding tokens are excluded from completion log-probability calculations.
-- Record the Colab GPU type and package versions alongside your results when publishing them.
-- The notebook has been committed, but its training run must be executed in Colab before numerical results can be reported.
+### Interpretation
+
+On this run, held-out preference accuracy increased by **1.25 percentage points**, from 42.50% to 43.75%. The mean chosen-minus-rejected log-probability margin also moved upward by approximately **0.2733**.
+
+This is a modest change, not evidence of a strong or statistically reliable alignment improvement. The evaluation set contains only 80 pairs, and summed sequence log-probabilities can be affected by completion length. The margin remains negative. Larger evaluation sets, multiple random seeds, length-normalized diagnostics, and beta ablations are needed before drawing stronger conclusions.
+
+The exact recorded configuration and metrics are available in [`results.json`](results.json).
+
+## Implementation notes
+
+- The reference model is frozen and initialized from the same base checkpoint as the policy.
+- LoRA adapters are the only trainable policy parameters.
+- Completion tokens are scored; prompt and padding labels use `-100`.
+- The DPO objective uses the policy/reference log-ratio difference for chosen and rejected completions.
+- The Colab notebook includes a finite-loss guard to stop training if numerical instability appears.
+
+## Limitations and next experiments
+
+This project is intentionally small enough to run as a learning exercise on a Colab GPU. It does not reproduce the original paper's full model scale, data volume, training budget, or evaluation protocol.
+
+Useful extensions:
+
+- Run multiple seeds and report mean and standard deviation.
+- Compare several beta values (for example 0.05, 0.1, and 0.2).
+- Increase the held-out evaluation set.
+- Add generation-based qualitative comparisons.
+- Add length-aware diagnostics and a more comprehensive evaluation protocol.
+
+## References
+
+- Rafailov et al. (2023), [Direct Preference Optimization: Your Language Model is Secretly a Reward Model](https://arxiv.org/abs/2305.18290).
+- [UltraFeedback binarized dataset](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized).
+- [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct).
