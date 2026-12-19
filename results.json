@@ -1,0 +1,25 @@
+{
+  "seed": 42,
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "dataset": "HuggingFaceH4/ultrafeedback_binarized",
+  "train_pairs": 400,
+  "eval_pairs": 80,
+  "beta": 0.1,
+  "epochs": 1,
+  "hardware": "Google Colab Tesla T4",
+  "before": {
+    "preference_accuracy": 0.425,
+    "mean_logp_margin": -15.642557787895203
+  },
+  "after": {
+    "preference_accuracy": 0.4375,
+    "mean_logp_margin": -15.369289827346801
+  },
+  "mean_training_loss": 0.686113194823265,
+  "notes": [
+    "Small-scale educational experiment; not a full reproduction of the original paper's compute scale.",
+    "Preference accuracy improved by 1.25 percentage points on this 80-pair evaluation subset.",
+    "The mean log-probability margin became less negative by approximately 0.2733.",
+    "The measured margin remains negative; conclusions are limited by the small evaluation set and the summed-log-probability metric."
+  ]
+}
