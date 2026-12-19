@@ -47,3 +47,22 @@ The full model-training experiment is not implemented yet. Do not describe this 
 
 ## Citation
 Rafailov et al. (2023), NeurIPS. https://arxiv.org/abs/2305.18290
+
+## Run the end-to-end experiment (Google Colab)
+
+The repository includes an executable notebook: **[`notebooks/dpo_colab.ipynb`](notebooks/dpo_colab.ipynb)**.
+
+1. Open the notebook in GitHub and choose **Open in Colab** (or upload the notebook to Colab).
+2. In Colab, select **Runtime → Change runtime type → GPU**.
+3. Run the cells from top to bottom. The baseline uses Qwen2.5-0.5B-Instruct, a 400-pair training subset and an 80-pair held-out subset of UltraFeedback, one epoch, and \u03b2 = 0.1.
+4. Save the generated `results.json` in the repository. Do not commit model weight files; they are large. Upload weights to a model hub if you want to publish the checkpoint.
+
+The notebook reports held-out preference accuracy and mean chosen-minus-rejected log-probability margin before and after DPO. These are small-scale educational experiment results, not results from the original paper's full-scale training setup.
+
+### Reproducibility notes
+
+- Random seed: 42 (Python, NumPy, and PyTorch).
+- The reference model is a frozen copy of the initial policy checkpoint.
+- Prompt and padding tokens are excluded from completion log-probability calculations.
+- Record the Colab GPU type and package versions alongside your results when publishing them.
+- The notebook has been committed, but its training run must be executed in Colab before numerical results can be reported.
